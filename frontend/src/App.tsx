@@ -1,0 +1,292 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import {
+  Activity,
+  ArrowRight,
+  Bell,
+  ChevronRight,
+  CircleUserRound,
+  FolderKanban,
+  Gauge,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Target as TargetIcon,
+  Zap,
+} from 'lucide-react'
+import { api } from './api'
+import type { Assessment, Project, Target, User } from './api'
+import './App.css'
+
+type AuthMode = 'login' | 'register'
+
+const modeDetails = {
+  Quick: { icon: Zap, copy: 'Fast surface review', time: '~2 min' },
+  Standard: { icon: ShieldCheck, copy: 'Balanced coverage', time: '~8 min' },
+  Deep: { icon: Sparkles, copy: 'Comprehensive analysis', time: '~20 min' },
+}
+
+function App() {
+  const [token, setToken] = useState(localStorage.getItem('yaka_token'))
+  const [user, setUser] = useState<User | null>(null)
+  const [projects, setProjects] = useState<Project[]>([])
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [assessments, setAssessments] = useState<Assessment[]>([])
+  const [targets, setTargets] = useState<Target[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [projectName, setProjectName] = useState('')
+  const [projectDescription, setProjectDescription] = useState('')
+  const [targetKind, setTargetKind] = useState('repository')
+  const [targetLocator, setTargetLocator] = useState('')
+  const [ownerReference, setOwnerReference] = useState('')
+  const [assessmentMode, setAssessmentMode] = useState<keyof typeof modeDetails>('Standard')
+  const [showProject, setShowProject] = useState(false)
+  const [showTarget, setShowTarget] = useState(false)
+
+  useEffect(() => {
+    if (!token) return
+    setLoading(true)
+    Promise.all([api.me(), api.projects()])
+      .then(([currentUser, currentProjects]) => {
+        setUser(currentUser)
+        setProjects(currentProjects)
+        setSelectedProject(currentProjects[0] ?? null)
+      })
+      .catch((caught) => setError(caught instanceof Error ? caught.message : 'Unable to load workspace'))
+      .finally(() => setLoading(false))
+  }, [token])
+
+  useEffect(() => {
+    if (!selectedProject) {
+      setAssessments([])
+      return
+    }
+    api.assessments(selectedProject.id).then(setAssessments).catch(() => setAssessments([]))
+  }, [selectedProject])
+
+  async function submitAuth(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      if (authMode === 'register') await api.register(email, password)
+      const login = await api.login(email, password)
+      localStorage.setItem('yaka_token', login.access_token)
+      setToken(login.access_token)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Authentication failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function createProject(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    try {
+      const created = await api.createProject(projectName, projectDescription)
+      setProjects((current) => [created, ...current])
+      setSelectedProject(created)
+      setProjectName('')
+      setProjectDescription('')
+      setShowProject(false)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create project')
+    }
+  }
+
+  async function createTarget(event: FormEvent) {
+    event.preventDefault()
+    if (!selectedProject) return
+    setError('')
+    try {
+      const target = await api.createTarget(selectedProject.id, targetKind, targetLocator, ownerReference)
+      setTargets((current) => [target, ...current])
+      setTargetLocator('')
+      setOwnerReference('')
+      setShowTarget(false)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not register target')
+    }
+  }
+
+  async function startAssessment() {
+    if (!selectedProject) return
+    const target = targets[0]
+    if (!target) {
+      setShowTarget(true)
+      setError('Register an authorized target before starting an assessment.')
+      return
+    }
+    setError('')
+    try {
+      const assessment = await api.createAssessment(selectedProject.id, target.id, assessmentMode)
+      setAssessments((current) => [assessment, ...current])
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not start assessment')
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem('yaka_token')
+    setToken(null)
+    setUser(null)
+  }
+
+  if (!token) {
+    return (
+      <main className="auth-shell">
+        <div className="auth-orb orb-one" />
+        <div className="auth-orb orb-two" />
+        <section className="auth-card">
+          <div className="brand-mark"><ShieldCheck size={27} /></div>
+          <p className="eyebrow">YAKA AI SECURITY</p>
+          <h1>{authMode === 'login' ? 'Welcome back' : 'Create your workspace'}</h1>
+          <p className="auth-copy">
+            {authMode === 'login'
+              ? 'Sign in to continue your application security assessments.'
+              : 'Start securing your applications with evidence-led analysis.'}
+          </p>
+          <form onSubmit={submitAuth}>
+            <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+            <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={authMode === 'register' ? 12 : 1} /></label>
+            {error && <div className="error">{error}</div>}
+            <button className="primary-button" disabled={loading}>
+              {loading ? 'Please wait...' : authMode === 'login' ? 'Sign in' : 'Create account'}
+              <ArrowRight size={18} />
+            </button>
+          </form>
+          <button className="switch-auth" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>
+            {authMode === 'login' ? 'New to YAKA? Create an account' : 'Already have an account? Sign in'}
+          </button>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand"><div className="brand-mark small"><ShieldCheck size={21} /></div><span>YAKA<span>.AI</span></span></div>
+        <nav>
+          <a className="active" href="#overview"><Gauge size={19} />Overview</a>
+          <a href="#projects"><FolderKanban size={19} />Projects</a>
+          <a href="#assessments"><Activity size={19} />Assessments</a>
+          <a href="#targets"><TargetIcon size={19} />Targets</a>
+        </nav>
+        <div className="sidebar-footer">
+          <div className="avatar">{user?.email.slice(0, 1).toUpperCase()}</div>
+          <div><strong>{user?.email}</strong><span>{user?.role}</span></div>
+          <button aria-label="Log out" onClick={logout}><LogOut size={18} /></button>
+        </div>
+      </aside>
+
+      <main className="workspace">
+        <header className="topbar">
+          <div><p className="eyebrow">SECURITY COMMAND CENTER</p><h1>Overview</h1></div>
+          <div className="top-actions"><button className="icon-button" aria-label="Notifications"><Bell size={19} /></button><button className="profile-button"><CircleUserRound size={20} />{user?.email}</button></div>
+        </header>
+
+        {error && <div className="banner error">{error}<button onClick={() => setError('')}>×</button></div>}
+
+        <section className="hero-panel" id="overview">
+          <div className="hero-glow" />
+          <div>
+            <span className="status-pill"><i /> Workspace operational</span>
+            <h2>Protect what you build.</h2>
+            <p>Turn authorized application targets into prioritized, evidence-backed security insights.</p>
+          </div>
+          <button className="glass-button" onClick={() => setShowProject(true)}><Plus size={18} />New project</button>
+        </section>
+
+        <section className="metrics">
+          <article><span className="metric-icon peach"><FolderKanban size={20} /></span><div><p>Projects</p><strong>{projects.length}</strong></div></article>
+          <article><span className="metric-icon violet"><Activity size={20} /></span><div><p>Assessments</p><strong>{assessments.length}</strong></div></article>
+          <article><span className="metric-icon mint"><TargetIcon size={20} /></span><div><p>Authorized targets</p><strong>{targets.length}</strong></div></article>
+        </section>
+
+        <section className="content-grid">
+          <div className="panel projects-panel" id="projects">
+            <div className="panel-heading"><div><p className="eyebrow">WORKSPACE</p><h3>Projects</h3></div><button className="text-button" onClick={() => setShowProject(true)}>View all <ChevronRight size={16} /></button></div>
+            {projects.length === 0 ? (
+              <div className="empty-state"><FolderKanban size={28} /><h4>No projects yet</h4><p>Create one to register an authorized target.</p><button onClick={() => setShowProject(true)}>Create project</button></div>
+            ) : (
+              <div className="project-list">
+                {projects.map((project) => (
+                  <button className={selectedProject?.id === project.id ? 'project-row selected' : 'project-row'} key={project.id} onClick={() => setSelectedProject(project)}>
+                    <span className="project-avatar"><FolderKanban size={18} /></span>
+                    <div><strong>{project.name}</strong><small>{project.description || 'No description'}</small></div>
+                    <ChevronRight size={17} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="panel assessment-panel" id="assessments">
+            <div className="panel-heading"><div><p className="eyebrow">ASSESSMENT</p><h3>Start a scan</h3></div></div>
+            <p className="panel-copy">{selectedProject ? `Configure a scan for ${selectedProject.name}.` : 'Select or create a project first.'}</p>
+            <div className="mode-grid">
+              {(Object.keys(modeDetails) as Array<keyof typeof modeDetails>).map((mode) => {
+                const details = modeDetails[mode]
+                const Icon = details.icon
+                return (
+                  <button key={mode} className={assessmentMode === mode ? 'mode-card selected' : 'mode-card'} onClick={() => setAssessmentMode(mode)}>
+                    <Icon size={19} /><strong>{mode}</strong><small>{details.copy}</small><span>{details.time}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <button className="primary-button full" onClick={startAssessment} disabled={!selectedProject}>Start assessment <ArrowRight size={18} /></button>
+          </div>
+        </section>
+
+        <section className="panel recent" id="targets">
+          <div className="panel-heading"><div><p className="eyebrow">ACTIVITY</p><h3>Recent assessments</h3></div></div>
+          {assessments.length === 0 ? (
+            <div className="inline-empty">No assessments yet. Your new assessments will appear here.</div>
+          ) : assessments.map((assessment) => (
+            <div className="assessment-row" key={assessment.id}>
+              <span className="assessment-icon"><Activity size={18} /></span>
+              <div><strong>{assessment.mode} assessment</strong><small>{assessment.status}</small></div>
+              <div className="progress"><i style={{ width: `${assessment.progress}%` }} /></div>
+              <span>{assessment.progress}%</span>
+            </div>
+          ))}
+          {targets.length > 0 && <div className="target-note"><TargetIcon size={16} />Latest target: {targets[0].locator}</div>}
+        </section>
+      </main>
+
+      {showProject && (
+        <div className="modal-backdrop" onMouseDown={() => setShowProject(false)}>
+          <form className="modal" onSubmit={createProject} onMouseDown={(event) => event.stopPropagation()}>
+            <p className="eyebrow">NEW PROJECT</p><h2>Create project</h2>
+            <label>Project name<input value={projectName} onChange={(event) => setProjectName(event.target.value)} required maxLength={200} /></label>
+            <label>Description<textarea value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} maxLength={5000} /></label>
+            <div className="modal-actions"><button type="button" onClick={() => setShowProject(false)}>Cancel</button><button className="primary-button" type="submit">Create project</button></div>
+          </form>
+        </div>
+      )}
+
+      {showTarget && (
+        <div className="modal-backdrop" onMouseDown={() => setShowTarget(false)}>
+          <form className="modal" onSubmit={createTarget} onMouseDown={(event) => event.stopPropagation()}>
+            <p className="eyebrow">AUTHORIZED TARGET</p><h2>Register target</h2>
+            <label>Target type<select value={targetKind} onChange={(event) => setTargetKind(event.target.value)}><option value="repository">Git repository</option><option value="codebase">Codebase</option><option value="web">Web application</option><option value="api_spec">API specification</option></select></label>
+            <label>URL or location<input value={targetLocator} onChange={(event) => setTargetLocator(event.target.value)} required /></label>
+            <label>Authorization / ownership reference<input value={ownerReference} onChange={(event) => setOwnerReference(event.target.value)} required placeholder="Ticket, owner, or written authorization" /></label>
+            <p className="authorization-note"><ShieldCheck size={17} />By registering this target, you confirm authorization to assess it.</p>
+            <div className="modal-actions"><button type="button" onClick={() => setShowTarget(false)}>Cancel</button><button className="primary-button" type="submit">Register target</button></div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default App

@@ -1,0 +1,84 @@
+const API_URL = import.meta.env.VITE_API_URL ?? ''
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = localStorage.getItem('yaka_token')
+  const headers = new Headers(options.headers)
+  headers.set('Content-Type', 'application/json')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(`${API_URL}${path}`, { ...options, headers })
+  if (!response.ok) {
+    let detail = 'Request failed'
+    try {
+      const body = await response.json()
+      detail = body.detail ?? detail
+    } catch {
+      // Keep the fallback detail.
+    }
+    throw new Error(detail)
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+export type User = { id: string; email: string; role: string }
+export type Project = { id: string; name: string; description: string | null }
+export type Target = {
+  id: string
+  project_id: string
+  kind: string
+  locator: string
+  authorization_confirmed: boolean
+  owner_reference: string
+}
+export type Assessment = {
+  id: string
+  project_id: string
+  target_id: string
+  mode: string
+  status: string
+  progress: number
+}
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<{ access_token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (email: string, password: string) =>
+    request<User>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  me: () => request<User>('/api/auth/me'),
+  projects: () => request<Project[]>('/api/projects'),
+  createProject: (name: string, description: string) =>
+    request<Project>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ name, description }),
+    }),
+  createTarget: (
+    projectId: string,
+    kind: string,
+    locator: string,
+    ownerReference: string,
+  ) =>
+    request<Target>(`/api/projects/${projectId}/targets`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind,
+        locator,
+        authorization_confirmed: true,
+        owner_reference: ownerReference,
+        scope: { all: true },
+      }),
+    }),
+  assessments: (projectId: string) =>
+    request<Assessment[]>(`/api/projects/${projectId}/assessments`),
+  createAssessment: (projectId: string, targetId: string, mode: string) =>
+    request<Assessment>(`/api/projects/${projectId}/assessments`, {
+      method: 'POST',
+      body: JSON.stringify({ target_id: targetId, mode }),
+    }),
+}
