@@ -1,0 +1,103 @@
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.dependencies import get_current_user
+from app.core.database import get_db
+from app.models.assessment import Assessment
+from app.models.authorized_target import AuthorizedTarget
+from app.models.finding import Finding
+from app.models.project import Project
+from app.models.user import User
+from app.schemas.assessment import (
+    AssessmentCreate,
+    AssessmentResponse,
+    FindingResponse,
+    TargetCreate,
+    TargetResponse,
+)
+
+router = APIRouter(tags=["assessment"])
+
+
+@router.post("/api/projects/{project_id}/targets", response_model=TargetResponse, status_code=status.HTTP_201_CREATED)
+async def create_target(
+    project_id: str,
+    payload: TargetCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AuthorizedTarget:
+    project = await db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not payload.authorization_confirmed:
+        raise HTTPException(status_code=400, detail="Explicit target authorization is required")
+    target = AuthorizedTarget(
+        project_id=project_id,
+        kind=payload.kind,
+        locator=payload.locator,
+        authorization_confirmed=True,
+        owner_reference=payload.owner_reference,
+        scope=json.dumps(payload.scope),
+    )
+    db.add(target)
+    await db.commit()
+    await db.refresh(target)
+    return target
+
+
+@router.post("/api/projects/{project_id}/assessments", response_model=AssessmentResponse, status_code=status.HTTP_201_CREATED)
+async def create_assessment(
+    project_id: str,
+    payload: AssessmentCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Assessment:
+    project = await db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    target = await db.scalar(
+        select(AuthorizedTarget).where(
+            AuthorizedTarget.id == payload.target_id,
+            AuthorizedTarget.project_id == project_id,
+            AuthorizedTarget.authorization_confirmed.is_(True),
+        )
+    )
+    if target is None:
+        raise HTTPException(status_code=400, detail="Authorized target not found")
+    assessment = Assessment(project_id=project_id, target_id=target.id, mode=payload.mode, status="queued")
+    db.add(assessment)
+    await db.commit()
+    await db.refresh(assessment)
+    return assessment
+
+
+@router.get("/api/projects/{project_id}/assessments", response_model=list[AssessmentResponse])
+async def list_assessments(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[Assessment]:
+    project = await db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    result = await db.execute(select(Assessment).where(Assessment.project_id == project_id).order_by(Assessment.created_at.desc()))
+    return list(result.scalars())
+
+
+@router.get("/api/assessments/{assessment_id}/findings", response_model=list[FindingResponse])
+async def list_findings(
+    assessment_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[Finding]:
+    assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
+    if assessment is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    project = await db.scalar(select(Project).where(Project.id == assessment.project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    result = await db.execute(select(Finding).where(Finding.assessment_id == assessment_id).order_by(Finding.created_at.desc()))
+    return list(result.scalars())
