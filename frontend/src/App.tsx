@@ -20,6 +20,7 @@ import type { Assessment, Project, Target, User } from './api'
 import './App.css'
 
 type AuthMode = 'login' | 'register'
+type WorkspaceSection = 'overview' | 'projects' | 'assessments' | 'targets'
 
 const modeDetails = {
   Quick: { icon: Zap, copy: 'Fast surface review', time: '~2 min' },
@@ -47,6 +48,14 @@ function App() {
   const [assessmentMode, setAssessmentMode] = useState<keyof typeof modeDetails>('Standard')
   const [showProject, setShowProject] = useState(false)
   const [showTarget, setShowTarget] = useState(false)
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview')
+
+  function navigateTo(section: WorkspaceSection) {
+    setActiveSection(section)
+    window.requestAnimationFrame(() => {
+      document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 
   useEffect(() => {
     if (!token) return
@@ -174,10 +183,10 @@ function App() {
       <aside className="sidebar">
         <div className="sidebar-brand"><div className="brand-mark small"><ShieldCheck size={21} /></div><span>YAKA<span>.AI</span></span></div>
         <nav>
-          <a className="active" href="#overview"><Gauge size={19} />Overview</a>
-          <a href="#projects"><FolderKanban size={19} />Projects</a>
-          <a href="#assessments"><Activity size={19} />Assessments</a>
-          <a href="#targets"><TargetIcon size={19} />Targets</a>
+          <button type="button" className={activeSection === 'overview' ? 'active' : ''} onClick={() => navigateTo('overview')}><Gauge size={19} />Overview</button>
+          <button type="button" className={activeSection === 'projects' ? 'active' : ''} onClick={() => navigateTo('projects')}><FolderKanban size={19} />Projects</button>
+          <button type="button" className={activeSection === 'assessments' ? 'active' : ''} onClick={() => navigateTo('assessments')}><Activity size={19} />Assessments</button>
+          <button type="button" className={activeSection === 'targets' ? 'active' : ''} onClick={() => navigateTo('targets')}><TargetIcon size={19} />Targets</button>
         </nav>
         <div className="sidebar-footer">
           <div className="avatar">{user?.email.slice(0, 1).toUpperCase()}</div>
@@ -188,7 +197,7 @@ function App() {
 
       <main className="workspace">
         <header className="topbar">
-          <div><p className="eyebrow">SECURITY COMMAND CENTER</p><h1>Overview</h1></div>
+          <div><p className="eyebrow">SECURITY COMMAND CENTER</p><h1>{activeSection.charAt(0).toUpperCase() + activeSection.slice(1)}</h1></div>
           <div className="top-actions"><button className="icon-button" aria-label="Notifications"><Bell size={19} /></button><button className="profile-button"><CircleUserRound size={20} />{user?.email}</button></div>
         </header>
 
