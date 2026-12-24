@@ -71,7 +71,17 @@ function App() {
         setProjects(currentProjects)
         setSelectedProject(currentProjects[0] ?? null)
       })
-      .catch((caught) => setError(caught instanceof Error ? caught.message : 'Unable to load workspace'))
+      .catch((caught) => {
+        const status = (caught as Error & { status?: number }).status
+        if (status === 401) {
+          localStorage.removeItem('yaka_token')
+          setToken(null)
+          setUser(null)
+          setError('Your session has expired. Please log in again.')
+          return
+        }
+        setError(caught instanceof Error ? caught.message : 'Unable to load workspace')
+      })
       .finally(() => setLoading(false))
   }, [token])
 
