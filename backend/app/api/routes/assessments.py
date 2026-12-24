@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,7 @@ from app.schemas.assessment import (
     TargetCreate,
     TargetResponse,
 )
+from app.services.assessment_executor import execute_assessment
 
 router = APIRouter(tags=["assessment"])
 
@@ -52,6 +53,7 @@ async def create_target(
 async def create_assessment(
     project_id: str,
     payload: AssessmentCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Assessment:
@@ -71,6 +73,7 @@ async def create_assessment(
     db.add(assessment)
     await db.commit()
     await db.refresh(assessment)
+    background_tasks.add_task(execute_assessment, assessment.id)
     return assessment
 
 

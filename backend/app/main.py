@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -5,14 +6,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import assessments, auth, projects, providers, reports
 from app.core.config import get_settings
-from app.core.database import engine
+from app.core.database import SessionLocal, engine
+from app.models.assessment import Assessment
 from app.models.base import Base
+from app.services.assessment_executor import execute_assessment
+from sqlalchemy import select
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+    async with SessionLocal() as db:
+        queued = (await db.execute(select(Assessment).where(Assessment.status == "queued"))).scalars()
+        for assessment in queued:
+            asyncio.create_task(execute_assessment(assessment.id))
     yield
 
 

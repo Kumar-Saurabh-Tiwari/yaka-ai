@@ -90,7 +90,19 @@ function App() {
       setAssessments([])
       return
     }
-    api.assessments(selectedProject.id).then(setAssessments).catch(() => setAssessments([]))
+    let active = true
+    let intervalId: number | undefined
+    const refresh = () => {
+      api.assessments(selectedProject.id).then((items) => {
+        if (active) setAssessments(items)
+      }).catch(() => {})
+    }
+    refresh()
+    intervalId = window.setInterval(refresh, 3000)
+    return () => {
+      active = false
+      if (intervalId !== undefined) window.clearInterval(intervalId)
+    }
   }, [selectedProject])
 
   useEffect(() => {
