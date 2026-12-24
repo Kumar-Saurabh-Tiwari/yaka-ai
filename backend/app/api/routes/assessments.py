@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,6 +90,12 @@ async def list_assessments(
 @router.get("/api/assessments/{assessment_id}/findings", response_model=list[FindingResponse])
 async def list_findings(
     assessment_id: str,
+    severity: str | None = Query(default=None),
+    owasp: str | None = Query(default=None),
+    cwe: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[Finding]:
@@ -99,5 +105,59 @@ async def list_findings(
     project = await db.scalar(select(Project).where(Project.id == assessment.project_id, Project.owner_id == user.id))
     if project is None:
         raise HTTPException(status_code=404, detail="Assessment not found")
-    result = await db.execute(select(Finding).where(Finding.assessment_id == assessment_id).order_by(Finding.created_at.desc()))
+    statement = select(Finding).where(Finding.assessment_id == assessment_id)
+    if severity:
+        statement = statement.where(Finding.severity == severity)
+    if owasp:
+        statement = statement.where(Finding.owasp == owasp)
+    if cwe:
+        statement = statement.where(Finding.cwe == cwe)
+    if search:
+        pattern = f"%{search}%"
+        statement = statement.where(Finding.title.ilike(pattern) | Finding.description.ilike(pattern))
+    statement = statement.order_by(Finding.created_at.desc()).offset(offset).limit(limit)
+    result = await db.execute(statement)
     return list(result.scalars())
+
+
+@router.post("/api/scans/{assessment_id}/cancel", response_model=AssessmentResponse)
+async def cancel_assessment(
+    assessment_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Assessment:
+    assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
+    if assessment is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    project = await db.scalar(select(Project).where(Project.id == assessment.project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    if assessment.status in {"completed", "failed", "cancelled"}:
+        return assessment
+    assessment.status = "cancelled"
+    assessment.progress = assessment.progress
+    await db.commit()
+    await db.refresh(assessment)
+    return assessment
+
+
+@router.get("/api/scans/{assessment_id}/activity")
+async def assessment_activity(
+    assessment_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[dict]:
+    assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
+    if assessment is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    project = await db.scalar(select(Project).where(Project.id == assessment.project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    return [
+        {
+            "assessment_id": assessment.id,
+            "status": assessment.status,
+            "progress": assessment.progress,
+            "message": f"Assessment is {assessment.status}",
+        }
+    ]
