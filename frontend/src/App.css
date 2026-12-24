@@ -116,6 +116,13 @@ button { cursor: pointer; }
 .finding-card pre { white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:10px; }
 .remediation-card { border:1px solid #e6d8d0;border-radius:11px;background:#fff7f2;padding:12px;margin-top:10px;font-size:11px;display:grid;gap:8px; }
 .remediation-card button { border:1px solid #eaaa96;background:white;color:#a26958;border-radius:8px;padding:7px 9px;font-weight:700;width:max-content;cursor:pointer; }
+.remediation-action { border:1px solid #e4b1a1;background:linear-gradient(135deg,#fff8f4,#fff1eb);color:#9b5949;border-radius:10px;padding:9px 12px;font-size:11px;font-weight:800;display:inline-flex;align-items:center;gap:7px;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,opacity .18s ease; }
+.remediation-action:not(:disabled):hover { transform:translateY(-1px);box-shadow:0 8px 18px rgba(190,105,82,.14); }
+.remediation-action:disabled { cursor:not-allowed;opacity:.72; }
+.remediation-action.loading { min-width:190px;justify-content:center;background:#fff6f2; }
+.spinner { width:14px;height:14px;border:2px solid #eac2b7;border-top-color:#a95d4b;border-radius:50%;animation:spin .75s linear infinite; }
+.success-notice { margin-top:8px;border:1px solid #bddfd3;background:#effaf6;color:#397062;border-radius:9px;padding:8px 10px;font-size:11px;animation:rise .25s ease; }
+@keyframes spin { to { transform:rotate(360deg); } }
 .severity { border-radius:999px;padding:4px 8px;font-size:9px;text-transform:uppercase;background:#eee;color:#555;height:max-content; }
 .severity.critical,.severity.high { background:#fde1dc;color:#9e4e43; }
 .severity.medium { background:#fff1d8;color:#956927; }

@@ -38,6 +38,8 @@ function App() {
   const [assessmentFindings, setAssessmentFindings] = useState<Finding[]>([])
   const [findingRemediations, setFindingRemediations] = useState<Record<string, Array<Record<string, unknown>>>>({})
   const [findingsLoading, setFindingsLoading] = useState(false)
+  const [remediationLoading, setRemediationLoading] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
   const [targets, setTargets] = useState<Target[]>([])
   const [providers, setProviders] = useState<import('./api').Provider[]>([])
   const [providerName, setProviderName] = useState('Local Ollama')
@@ -170,13 +172,19 @@ function App() {
   }
 
   async function remediateFinding(findingId: string) {
+    if (remediationLoading) return
+    setRemediationLoading(findingId)
+    setNotice('')
+    setError('')
     try {
       await api.remediateFinding(findingId)
-      setError('')
       const records = await api.remediations(findingId)
       setFindingRemediations((current) => ({ ...current, [findingId]: records }))
+      setNotice('Ollama remediation generated successfully.')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create remediation')
+    } finally {
+      setRemediationLoading(null)
     }
   }
 
@@ -424,7 +432,25 @@ function App() {
                       <div><dt>OWASP</dt><dd>{finding.owasp || 'N/A'}</dd></div>
                     </dl>
                     <details><summary>Evidence</summary><pre>{finding.evidence}</pre></details>
-                    <button className="text-button" type="button" onClick={() => remediateFinding(finding.id)}>Generate Ollama remediation</button>
+                    <button
+                      className={`remediation-action ${remediationLoading === finding.id ? 'loading' : ''}`}
+                      type="button"
+                      disabled={remediationLoading !== null}
+                      onClick={() => remediateFinding(finding.id)}
+                    >
+                      {remediationLoading === finding.id ? (
+                        <>
+                          <span className="spinner" aria-hidden="true" />
+                          Generating remediation…
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={15} />
+                          Generate Ollama remediation
+                        </>
+                      )}
+                    </button>
+                    {notice && <div className="success-notice">{notice}</div>}
                     {(findingRemediations[finding.id] || []).map((remediation) => (
                       <div className="remediation-card" key={String(remediation.id)}>
                         <div><b>Status:</b> {String(remediation.status)}</div>
