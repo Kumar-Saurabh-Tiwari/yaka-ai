@@ -15,6 +15,7 @@ dependencies = [
   "python-multipart>=0.0.20,<1",
   "email-validator>=2.2,<3",
   "httpx>=0.28,<1",
+  "alembic>=1.14,<2",
 ]
 
 [project.optional-dependencies]

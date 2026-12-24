@@ -6,6 +6,7 @@ from app.models.assessment import Assessment
 from app.models.finding import Finding
 from app.models.llm_provider import LLMProvider
 from app.models.llm_usage import LLMUsage
+from app.models.remediation import Remediation
 
 __all__ = [
     "Base",
@@ -16,4 +17,5 @@ __all__ = [
     "Finding",
     "LLMProvider",
     "LLMUsage",
+    "Remediation",
 ]

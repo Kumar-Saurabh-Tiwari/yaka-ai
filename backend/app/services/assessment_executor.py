@@ -168,7 +168,12 @@ async def execute_assessment(assessment_id: str) -> None:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
             if assessment is not None:
                 assessment.status = "failed"
-                assessment.progress = assessment.progress
+                try:
+                    activity = json.loads(assessment.activity or "[]")
+                except json.JSONDecodeError:
+                    activity = []
+                activity.append({"status": "failed", "message": str(exc)})
+                assessment.activity = json.dumps(activity[-20:])
                 await db.commit()
     finally:
         if workspace is not None:

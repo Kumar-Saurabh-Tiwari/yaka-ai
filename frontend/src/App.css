@@ -114,6 +114,8 @@ button { cursor: pointer; }
 .finding-card dd { margin:3px 0 0;font-size:11px;overflow-wrap:anywhere; }
 .finding-card details summary { color:#a26958;font-size:11px;font-weight:700;cursor:pointer; }
 .finding-card pre { white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:10px; }
+.remediation-card { border:1px solid #e6d8d0;border-radius:11px;background:#fff7f2;padding:12px;margin-top:10px;font-size:11px;display:grid;gap:8px; }
+.remediation-card button { border:1px solid #eaaa96;background:white;color:#a26958;border-radius:8px;padding:7px 9px;font-weight:700;width:max-content;cursor:pointer; }
 .severity { border-radius:999px;padding:4px 8px;font-size:9px;text-transform:uppercase;background:#eee;color:#555;height:max-content; }
 .severity.critical,.severity.high { background:#fde1dc;color:#9e4e43; }
 .severity.medium { background:#fff1d8;color:#956927; }

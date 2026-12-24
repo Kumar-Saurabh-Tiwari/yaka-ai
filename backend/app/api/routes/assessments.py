@@ -156,6 +156,20 @@ async def assessment_activity(
     project = await db.scalar(select(Project).where(Project.id == assessment.project_id, Project.owner_id == user.id))
     if project is None:
         raise HTTPException(status_code=404, detail="Assessment not found")
+    try:
+        stored = json.loads(assessment.activity or "[]")
+    except json.JSONDecodeError:
+        stored = []
+    if stored:
+        return [
+            {
+                "assessment_id": assessment.id,
+                "status": assessment.status,
+                "progress": assessment.progress,
+                "message": item.get("message", f"Assessment is {assessment.status}") if isinstance(item, dict) else str(item),
+            }
+            for item in stored[-20:]
+        ]
     return [
         {
             "assessment_id": assessment.id,

@@ -36,6 +36,7 @@ function App() {
   const [assessments, setAssessments] = useState<Assessment[]>([])
   const [selectedAssessment, setSelectedAssessment] = useState<Assessment | null>(null)
   const [assessmentFindings, setAssessmentFindings] = useState<Finding[]>([])
+  const [findingRemediations, setFindingRemediations] = useState<Record<string, Array<Record<string, unknown>>>>({})
   const [findingsLoading, setFindingsLoading] = useState(false)
   const [targets, setTargets] = useState<Target[]>([])
   const [providers, setProviders] = useState<import('./api').Provider[]>([])
@@ -137,7 +138,12 @@ function App() {
     setSelectedAssessment(assessment)
     setFindingsLoading(true)
     try {
-      setAssessmentFindings(await api.findings(assessment.id))
+      const findings = await api.findings(assessment.id)
+      setAssessmentFindings(findings)
+      const remediationEntries = await Promise.all(
+        findings.map(async (finding) => [finding.id, await api.remediations(finding.id)] as const),
+      )
+      setFindingRemediations(Object.fromEntries(remediationEntries))
     } catch (caught) {
       setAssessmentFindings([])
       setError(caught instanceof Error ? caught.message : 'Could not load findings')
@@ -160,6 +166,27 @@ function App() {
       URL.revokeObjectURL(url)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not download report')
+    }
+  }
+
+  async function remediateFinding(findingId: string) {
+    try {
+      await api.remediateFinding(findingId)
+      setError('')
+      const records = await api.remediations(findingId)
+      setFindingRemediations((current) => ({ ...current, [findingId]: records }))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create remediation')
+    }
+  }
+
+  async function approveRemediation(findingId: string, remediationId: string) {
+    try {
+      await api.approveRemediation(findingId, remediationId)
+      const records = await api.remediations(findingId)
+      setFindingRemediations((current) => ({ ...current, [findingId]: records }))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not approve remediation')
     }
   }
 
@@ -397,6 +424,18 @@ function App() {
                       <div><dt>OWASP</dt><dd>{finding.owasp || 'N/A'}</dd></div>
                     </dl>
                     <details><summary>Evidence</summary><pre>{finding.evidence}</pre></details>
+                    <button className="text-button" type="button" onClick={() => remediateFinding(finding.id)}>Generate Ollama remediation</button>
+                    {(findingRemediations[finding.id] || []).map((remediation) => (
+                      <div className="remediation-card" key={String(remediation.id)}>
+                        <div><b>Status:</b> {String(remediation.status)}</div>
+                        <div><b>Root cause:</b> {String(remediation.root_cause)}</div>
+                        <div><b>Suggested code:</b><pre>{String(remediation.suggested_code)}</pre></div>
+                        <div><b>Rationale:</b> {String(remediation.rationale)}</div>
+                        {remediation.status === 'pending_approval' && (
+                          <button type="button" onClick={() => approveRemediation(finding.id, String(remediation.id))}>Approve (no automatic apply)</button>
+                        )}
+                      </div>
+                    ))}
                   </article>
                 ))}
               </div>

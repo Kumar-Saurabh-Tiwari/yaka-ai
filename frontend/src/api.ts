@@ -144,4 +144,10 @@ export const api = {
     if (!response.ok) throw new Error(`Report download failed (${response.status})`)
     return response.blob()
   },
+  remediateFinding: (findingId: string) =>
+    request<Record<string, unknown>>(`/api/findings/${findingId}/remediate`, { method: 'POST' }),
+  remediations: (findingId: string) =>
+    request<Array<Record<string, unknown>>>(`/api/findings/${findingId}/remediations`),
+  approveRemediation: (findingId: string, remediationId: string) =>
+    request<Record<string, unknown>>(`/api/findings/${findingId}/remediations/${remediationId}/approve`, { method: 'POST' }),
 }

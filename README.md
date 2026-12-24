@@ -51,6 +51,16 @@ Only Ollama is implemented in this milestone. Other provider types are not
 silently simulated. Ollama usage records local prompt/completion counts; local
 Ollama cost is estimated as zero unless a priced-provider integration is added.
 
+## Submission status
+
+This repository is a working MVP foundation, not a claim of complete coverage of
+the 682-line assignment. Real Semgrep/Bandit repository execution, findings,
+Ollama provider/generation, usage, reports, assessment detail/remediation UI,
+Docker Compose, and basic CI are present. Gitleaks, Trivy, Playwright, complete
+multi-provider LiteLLM support, complete agents, remediation patch application,
+Alembic migration authority, full CLI coverage, and comprehensive security tests
+remain outstanding and must not be represented as implemented.
+
 On this development machine, Docker and a working Python runtime are not currently
 available in the shell, so the container must be run and tested in an environment
 with Docker Desktop or Docker Engine and Python 3.12.
