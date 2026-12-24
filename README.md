@@ -61,6 +61,9 @@ multi-provider LiteLLM support, complete agents, remediation patch application,
 Alembic migration authority, full CLI coverage, and comprehensive security tests
 remain outstanding and must not be represented as implemented.
 
+See [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) for verified checks,
+demonstration steps, and known limitations.
+
 On this development machine, Docker and a working Python runtime are not currently
 available in the shell, so the container must be run and tested in an environment
 with Docker Desktop or Docker Engine and Python 3.12.
