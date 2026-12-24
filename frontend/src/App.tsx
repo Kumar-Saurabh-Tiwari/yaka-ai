@@ -20,7 +20,7 @@ import type { Assessment, Project, Target, User } from './api'
 import './App.css'
 
 type AuthMode = 'login' | 'register'
-type WorkspaceSection = 'overview' | 'projects' | 'assessments' | 'targets'
+type WorkspaceSection = 'overview' | 'projects' | 'assessments' | 'targets' | 'providers'
 
 const modeDetails = {
   Quick: { icon: Zap, copy: 'Fast surface review', time: '~2 min' },
@@ -35,6 +35,11 @@ function App() {
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [assessments, setAssessments] = useState<Assessment[]>([])
   const [targets, setTargets] = useState<Target[]>([])
+  const [providers, setProviders] = useState<import('./api').Provider[]>([])
+  const [providerName, setProviderName] = useState('Local Ollama')
+  const [providerUrl, setProviderUrl] = useState('http://localhost:11434')
+  const [providerModel, setProviderModel] = useState('qwen3.5:4b')
+  const [providerResult, setProviderResult] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [authMode, setAuthMode] = useState<AuthMode>('login')
@@ -77,6 +82,34 @@ function App() {
     }
     api.assessments(selectedProject.id).then(setAssessments).catch(() => setAssessments([]))
   }, [selectedProject])
+
+  useEffect(() => {
+    if (!token) return
+    api.providers().then(setProviders).catch(() => setProviders([]))
+  }, [token])
+
+  async function createProvider(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setProviderResult('')
+    try {
+      const provider = await api.createProvider(providerName, providerUrl, providerModel)
+      setProviders((current) => [provider, ...current])
+      setProviderResult('Ollama provider saved.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to save provider')
+    }
+  }
+
+  async function testProvider(providerId: string) {
+    setProviderResult('')
+    try {
+      const result = await api.testProvider(providerId)
+      setProviderResult(`${String(result.status)} — ${String(result.model ?? '')}`)
+    } catch (caught) {
+      setProviderResult(caught instanceof Error ? caught.message : 'Provider test failed')
+    }
+  }
 
   async function submitAuth(event: FormEvent) {
     event.preventDefault()
@@ -187,6 +220,7 @@ function App() {
           <button type="button" className={activeSection === 'projects' ? 'active' : ''} onClick={() => navigateTo('projects')}><FolderKanban size={19} />Projects</button>
           <button type="button" className={activeSection === 'assessments' ? 'active' : ''} onClick={() => navigateTo('assessments')}><Activity size={19} />Assessments</button>
           <button type="button" className={activeSection === 'targets' ? 'active' : ''} onClick={() => navigateTo('targets')}><TargetIcon size={19} />Targets</button>
+          <button type="button" className={activeSection === 'providers' ? 'active' : ''} onClick={() => navigateTo('providers')}><Sparkles size={19} />AI Providers</button>
         </nav>
         <div className="sidebar-footer">
           <div className="avatar">{user?.email.slice(0, 1).toUpperCase()}</div>
@@ -268,6 +302,24 @@ function App() {
             </div>
           ))}
           {targets.length > 0 && <div className="target-note"><TargetIcon size={16} />Latest target: {targets[0].locator}</div>}
+        </section>
+
+        <section className="panel recent" id="providers">
+          <div className="panel-heading"><div><p className="eyebrow">LOCAL AI</p><h3>Ollama providers</h3></div></div>
+          <form className="provider-form" onSubmit={createProvider}>
+            <label>Name<input value={providerName} onChange={(event) => setProviderName(event.target.value)} required /></label>
+            <label>Ollama URL<input value={providerUrl} onChange={(event) => setProviderUrl(event.target.value)} required /></label>
+            <label>Model<input value={providerModel} onChange={(event) => setProviderModel(event.target.value)} required /></label>
+            <button className="primary-button" type="submit">Save Ollama provider</button>
+          </form>
+          {providerResult && <div className="target-note">{providerResult}</div>}
+          {providers.map((provider) => (
+            <div className="assessment-row" key={provider.id}>
+              <Sparkles size={18} />
+              <div><strong>{provider.name}</strong><small>{provider.model} · {provider.base_url}</small></div>
+              <button className="text-button" type="button" onClick={() => testProvider(provider.id)}>Test connection</button>
+            </div>
+          ))}
         </section>
       </main>
 

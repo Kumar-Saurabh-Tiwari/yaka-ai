@@ -40,6 +40,25 @@ export type Assessment = {
   progress: number
 }
 
+export type Provider = {
+  id: string
+  name: string
+  provider_type: string
+  base_url: string
+  model: string
+  enabled: boolean
+}
+
+export type Usage = {
+  id: string
+  provider_type: string
+  model: string
+  operation: string
+  input_tokens: number | null
+  output_tokens: number | null
+  estimated_cost: number
+}
+
 export const api = {
   login: (email: string, password: string) =>
     request<{ access_token: string }>('/api/auth/login', {
@@ -81,4 +100,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ target_id: targetId, mode }),
     }),
+  providers: () => request<Provider[]>('/api/providers'),
+  createProvider: (name: string, baseUrl: string, model: string) =>
+    request<Provider>('/api/providers', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        provider_type: 'ollama',
+        base_url: baseUrl,
+        model,
+      }),
+    }),
+  testProvider: (providerId: string) =>
+    request<Record<string, unknown>>('/api/providers/test', {
+      method: 'POST',
+      body: JSON.stringify({ provider_id: providerId }),
+    }),
+  usage: () => request<Usage[]>('/api/usage'),
 }
