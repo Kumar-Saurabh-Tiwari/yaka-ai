@@ -146,6 +146,23 @@ function App() {
     }
   }
 
+  async function downloadReport(format: string) {
+    if (!selectedAssessment) return
+    try {
+      const blob = await api.downloadReport(selectedAssessment.id, format)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `yaka-${selectedAssessment.id}.${format === 'markdown' ? 'md' : format}`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not download report')
+    }
+  }
+
   async function submitAuth(event: FormEvent) {
     event.preventDefault()
     setError('')
@@ -351,11 +368,11 @@ function App() {
               <div><small>Assessment ID</small><strong className="detail-id">{selectedAssessment.id}</strong></div>
             </div>
             <div className="detail-actions">
-              <a href={`/api/reports/${selectedAssessment.id}/json`} target="_blank" rel="noreferrer">JSON report</a>
-              <a href={`/api/reports/${selectedAssessment.id}/markdown`} target="_blank" rel="noreferrer">Markdown</a>
-              <a href={`/api/reports/${selectedAssessment.id}/sarif`} target="_blank" rel="noreferrer">SARIF</a>
-              <a href={`/api/reports/${selectedAssessment.id}/html`} target="_blank" rel="noreferrer">HTML</a>
-              <a href={`/api/reports/${selectedAssessment.id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
+              {(['json', 'markdown', 'sarif', 'html', 'pdf'] as const).map((format) => (
+                <button type="button" onClick={() => downloadReport(format)} key={format}>
+                  {format === 'markdown' ? 'Markdown' : format.toUpperCase()} report
+                </button>
+              ))}
             </div>
             {findingsLoading ? (
               <div className="inline-empty">Loading findings...</div>

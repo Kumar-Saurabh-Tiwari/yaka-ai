@@ -136,4 +136,12 @@ export const api = {
   usage: () => request<Usage[]>('/api/usage'),
   findings: (assessmentId: string) =>
     request<Finding[]>(`/api/assessments/${assessmentId}/findings`),
+  downloadReport: async (assessmentId: string, format: string) => {
+    const token = localStorage.getItem('yaka_token')
+    const response = await fetch(`${API_URL}/api/reports/${assessmentId}/${format}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!response.ok) throw new Error(`Report download failed (${response.status})`)
+    return response.blob()
+  },
 }
