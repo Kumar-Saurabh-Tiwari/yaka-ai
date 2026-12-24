@@ -56,6 +56,7 @@ function App() {
   const [targetKind, setTargetKind] = useState('repository')
   const [targetLocator, setTargetLocator] = useState('')
   const [ownerReference, setOwnerReference] = useState('')
+  const [authorizationAiLoading, setAuthorizationAiLoading] = useState(false)
   const [assessmentMode, setAssessmentMode] = useState<keyof typeof modeDetails>('Standard')
   const [showProject, setShowProject] = useState(false)
   const [showTarget, setShowTarget] = useState(false)
@@ -254,6 +255,26 @@ function App() {
     }
   }
 
+  async function suggestAuthorizationReference() {
+    if (!targetLocator.trim()) {
+      setError('Enter a URL or location before asking AI to draft an authorization reference.')
+      return
+    }
+    setAuthorizationAiLoading(true)
+    setError('')
+    try {
+      const prompt =
+        `Draft one short authorization/ownership reference template for a ${targetKind} target at "${targetLocator}". ` +
+        'Do not claim ownership or authorization is true. Include placeholders for owner, written approval/ticket, and date. Return only one sentence.'
+      const result = await api.generatePrompt(prompt)
+      setOwnerReference(result.response.trim().replace(/^["']|["']$/g, '').slice(0, 255))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not generate authorization reference')
+    } finally {
+      setAuthorizationAiLoading(false)
+    }
+  }
+
   async function startAssessment() {
     if (!selectedProject) return
     const target = targets[0]
@@ -266,6 +287,10 @@ function App() {
     try {
       const assessment = await api.createAssessment(selectedProject.id, target.id, assessmentMode)
       setAssessments((current) => [assessment, ...current])
+      setActiveSection('assessments')
+      setSelectedAssessment(null)
+      setAssessmentFindings([])
+      window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not start assessment')
     }
@@ -531,7 +556,22 @@ function App() {
             <p className="eyebrow">AUTHORIZED TARGET</p><h2>Register target</h2>
             <label>Target type<select value={targetKind} onChange={(event) => setTargetKind(event.target.value)}><option value="repository">Git repository</option><option value="codebase">Codebase</option><option value="web">Web application</option><option value="api_spec">API specification</option></select></label>
             <label>URL or location<input value={targetLocator} onChange={(event) => setTargetLocator(event.target.value)} required /></label>
-            <label>Authorization / ownership reference<input value={ownerReference} onChange={(event) => setOwnerReference(event.target.value)} required placeholder="Ticket, owner, or written authorization" /></label>
+            <label>
+              Authorization / ownership reference
+              <div className="authorization-input-row">
+                <input value={ownerReference} onChange={(event) => setOwnerReference(event.target.value)} required placeholder="Ticket, owner, or written authorization" />
+                <button
+                  type="button"
+                  className="ai-authorization-button"
+                  onClick={suggestAuthorizationReference}
+                  disabled={authorizationAiLoading}
+                  title="Generate an authorization reference draft with local Ollama"
+                  aria-label="Generate authorization reference with AI"
+                >
+                  {authorizationAiLoading ? <span className="spinner" /> : <Sparkles size={17} />}
+                </button>
+              </div>
+            </label>
             <p className="authorization-note"><ShieldCheck size={17} />By registering this target, you confirm authorization to assess it.</p>
             <div className="modal-actions"><button type="button" onClick={() => setShowTarget(false)}>Cancel</button><button className="primary-button" type="submit">Register target</button></div>
           </form>

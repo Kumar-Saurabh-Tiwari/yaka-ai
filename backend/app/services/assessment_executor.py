@@ -67,14 +67,24 @@ async def execute_assessment(assessment_id: str) -> None:
             if assessment is None:
                 return
             target = await db.scalar(select(AuthorizedTarget).where(AuthorizedTarget.id == assessment.target_id))
-            if target is None or target.kind != "repository":
-                raise ValueError("Real execution currently supports authorized repository targets only")
+            if target is None or target.kind not in {"repository", "codebase"}:
+                kind = target.kind if target is not None else "unknown"
+                raise ValueError(
+                    f"Real assessment execution is not implemented for target kind '{kind}'. "
+                    "Use repository or uploaded codebase."
+                )
 
             assessment.progress = 20
             await db.commit()
 
         workspace = Path(tempfile.mkdtemp(prefix="yaka-assessment-", dir="/tmp"))
-        await _clone_repository(target.locator, workspace)
+        if target.kind == "repository":
+            await _clone_repository(target.locator, workspace)
+        else:
+            source = Path(target.locator)
+            if not source.is_absolute() or not source.exists():
+                raise ValueError("Uploaded codebase workspace is unavailable")
+            shutil.copytree(source, workspace, dirs_exist_ok=True)
 
         async with SessionLocal() as db:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))

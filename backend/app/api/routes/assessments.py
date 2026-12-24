@@ -1,6 +1,10 @@
+import io
 import json
+import shutil
+import zipfile
+from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +25,59 @@ from app.schemas.assessment import (
 from app.services.assessment_executor import execute_assessment
 
 router = APIRouter(tags=["assessment"])
+
+
+@router.post("/api/projects/{project_id}/codebase-upload", response_model=TargetResponse, status_code=status.HTTP_201_CREATED)
+async def upload_codebase_target(
+    project_id: str,
+    archive: UploadFile = File(...),
+    owner_reference: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AuthorizedTarget:
+    project = await db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not archive.filename or not archive.filename.lower().endswith(".zip"):
+        raise HTTPException(status_code=400, detail="Codebase archive must be a ZIP file")
+
+    target = AuthorizedTarget(
+        project_id=project_id,
+        kind="codebase",
+        locator="pending",
+        authorization_confirmed=True,
+        owner_reference=owner_reference,
+        scope="{}",
+    )
+    db.add(target)
+    await db.flush()
+
+    archive_bytes = await archive.read()
+    if len(archive_bytes) > 500 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Codebase archive exceeds 500 MB")
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zipped:
+            destination = Path("/var/lib/yaka/codebases") / target.id
+            destination.mkdir(parents=True, exist_ok=True)
+            for member in zipped.infolist():
+                member_path = Path(member.filename)
+                if member_path.is_absolute() or ".." in member_path.parts:
+                    shutil.rmtree(destination, ignore_errors=True)
+                    raise HTTPException(status_code=400, detail="Archive contains unsafe paths")
+                output = destination / member.filename
+                if member.is_dir():
+                    output.mkdir(parents=True, exist_ok=True)
+                    continue
+                output.parent.mkdir(parents=True, exist_ok=True)
+                with zipped.open(member) as source, output.open("wb") as target_file:
+                    shutil.copyfileobj(source, target_file)
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Invalid ZIP archive") from exc
+
+    target.locator = f"/var/lib/yaka/codebases/{target.id}"
+    await db.commit()
+    await db.refresh(target)
+    return target
 
 
 @router.post("/api/projects/{project_id}/targets", response_model=TargetResponse, status_code=status.HTTP_201_CREATED)
@@ -69,6 +126,11 @@ async def create_assessment(
     )
     if target is None:
         raise HTTPException(status_code=400, detail="Authorized target not found")
+    if target.kind not in {"repository", "codebase"}:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Real assessment execution is not implemented for target kind '{target.kind}'. Use repository or uploaded codebase.",
+        )
     assessment = Assessment(project_id=project_id, target_id=target.id, mode=payload.mode, status="queued")
     db.add(assessment)
     await db.commit()

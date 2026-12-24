@@ -14,7 +14,9 @@ RUN apt-get update \
 
 COPY app ./app
 
-RUN useradd --create-home --uid 10001 yaka && chown -R yaka:yaka /app
+RUN useradd --create-home --uid 10001 yaka \
+    && mkdir -p /var/lib/yaka/codebases \
+    && chown -R yaka:yaka /app /var/lib/yaka
 USER yaka
 
 EXPOSE 8000

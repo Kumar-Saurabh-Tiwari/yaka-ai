@@ -1,3 +1,5 @@
+import JSZip from 'jszip'
+
 const API_URL = import.meta.env.VITE_API_URL ?? ''
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -110,6 +112,29 @@ export const api = {
         scope: { all: true },
       }),
     }),
+  uploadCodebase: async (projectId: string, files: FileList, ownerReference: string) => {
+    const zip = new JSZip()
+    for (const file of Array.from(files)) {
+      const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath
+        || file.name
+      zip.file(relativePath.replace(/^[^/]+\//, ''), file)
+    }
+    const archive = await zip.generateAsync({ type: 'blob' })
+    const token = localStorage.getItem('yaka_token')
+    const form = new FormData()
+    form.append('owner_reference', ownerReference)
+    form.append('archive', archive, 'codebase.zip')
+    const response = await fetch(`${API_URL}/api/projects/${projectId}/codebase-upload`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    })
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({ detail: 'Upload failed' }))
+      throw new Error(body.detail ?? 'Upload failed')
+    }
+    return response.json() as Promise<Target>
+  },
   assessments: (projectId: string) =>
     request<Assessment[]>(`/api/projects/${projectId}/assessments`),
   createAssessment: (projectId: string, targetId: string, mode: string) =>
@@ -134,6 +159,11 @@ export const api = {
       body: JSON.stringify({ provider_id: providerId }),
     }),
   usage: () => request<Usage[]>('/api/usage'),
+  generatePrompt: (prompt: string) =>
+    request<{ response: string }>('/api/providers/generate', {
+      method: 'POST',
+      body: JSON.stringify({ prompt }),
+    }),
   findings: (assessmentId: string) =>
     request<Finding[]>(`/api/assessments/${assessmentId}/findings`),
   downloadReport: async (assessmentId: string, format: string) => {
