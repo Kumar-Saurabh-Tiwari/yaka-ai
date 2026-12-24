@@ -2,6 +2,22 @@
 
 YAKA.AI is an authorization-gated application security assessment platform.
 
+## Interface previews
+
+### Security overview
+
+![YAKA.AI overview](assets/overview.png)
+
+The overview presents the workspace summary and primary security command-center
+navigation.
+
+### Assessment workspace
+
+![YAKA.AI assessments](assets/assessments.png)
+
+The assessments workspace shows scan configuration, recent assessment status,
+progress, and the assessment detail/report area.
+
 ## Milestone 1 local setup
 
 The backend currently provides:
