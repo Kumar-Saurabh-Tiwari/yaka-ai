@@ -75,6 +75,7 @@ async def execute_assessment(assessment_id: str) -> None:
                 )
 
             assessment.progress = 20
+            assessment.activity = json.dumps([{"status": "running", "message": "Preparing authorized target"}])
             await db.commit()
 
         workspace = Path(tempfile.mkdtemp(prefix="yaka-assessment-", dir="/tmp"))
@@ -89,6 +90,7 @@ async def execute_assessment(assessment_id: str) -> None:
         async with SessionLocal() as db:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
             assessment.progress = 35
+            assessment.activity = json.dumps([{"status": "running", "message": "Target prepared"}])
             await db.commit()
 
         if shutil.which("semgrep"):
@@ -130,6 +132,7 @@ async def execute_assessment(assessment_id: str) -> None:
         async with SessionLocal() as db:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
             assessment.progress = 70
+            assessment.activity = json.dumps([{"status": "running", "message": "Semgrep completed; running Bandit"}])
             await db.commit()
 
         if shutil.which("bandit"):
@@ -171,6 +174,7 @@ async def execute_assessment(assessment_id: str) -> None:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
             assessment.status = "completed"
             assessment.progress = 100
+            assessment.activity = json.dumps([{"status": "completed", "message": "Assessment completed"}])
             await db.commit()
     except Exception as exc:
         logger.exception("Assessment %s failed", assessment_id)

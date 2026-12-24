@@ -163,6 +163,33 @@ function App() {
     } finally {
       setFindingsLoading(false)
     }
+
+    useEffect(() => {
+      if (!selectedAssessment) return
+      if (!['queued', 'running'].includes(selectedAssessment.status.toLowerCase())) return
+      let active = true
+      let timeoutId: number | undefined
+      const refreshDetail = async () => {
+        try {
+          const items = await api.assessments(selectedAssessment.project_id)
+          const latest = items.find((item) => item.id === selectedAssessment.id)
+          if (!active || !latest) return
+          setSelectedAssessment(latest)
+          if (['queued', 'running'].includes(latest.status.toLowerCase())) {
+            timeoutId = window.setTimeout(refreshDetail, 1500)
+          } else {
+            setAssessmentFindings(await api.findings(latest.id))
+          }
+        } catch {
+          if (active) timeoutId = window.setTimeout(refreshDetail, 3000)
+        }
+      }
+      timeoutId = window.setTimeout(refreshDetail, 1500)
+      return () => {
+        active = false
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+      }
+    }, [selectedAssessment?.id, selectedAssessment?.status])
   }
 
   async function downloadReport(format: string) {
