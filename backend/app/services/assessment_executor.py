@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import shutil
 import tempfile
 from pathlib import Path
@@ -11,6 +12,8 @@ from app.core.database import SessionLocal
 from app.models.assessment import Assessment
 from app.models.finding import Finding
 from app.scanners.base import ScannerUnavailable, run_scanner
+
+logger = logging.getLogger(__name__)
 
 
 def _severity(value: str | None) -> str:
@@ -112,7 +115,7 @@ async def execute_assessment(assessment_id: str) -> None:
                         db.add(finding)
                     await db.commit()
             except (ScannerUnavailable, TimeoutError, json.JSONDecodeError) as exc:
-                pass
+                logger.warning("Semgrep execution did not produce normalized results: %s", exc)
 
         async with SessionLocal() as db:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
@@ -141,14 +144,18 @@ async def execute_assessment(assessment_id: str) -> None:
                             evidence=json.dumps({"scanner": "bandit", "test_id": item.get("test_id")}),
                             file_path=item.get("filename"),
                             line=item.get("line_number"),
-                            cwe=item.get("issue_cwe", {}).get("id") if isinstance(item.get("issue_cwe"), dict) else None,
+                            cwe=(
+                                f"CWE-{item['issue_cwe']['id']}"
+                                if isinstance(item.get("issue_cwe"), dict) and item["issue_cwe"].get("id") is not None
+                                else None
+                            ),
                             owasp=None,
                             deduplication_key=f"bandit:{item.get('test_id')}:{item.get('filename')}:{item.get('line_number')}",
                         )
                         db.add(finding)
                     await db.commit()
-            except (ScannerUnavailable, TimeoutError, json.JSONDecodeError):
-                pass
+            except (ScannerUnavailable, TimeoutError, json.JSONDecodeError) as exc:
+                logger.warning("Bandit execution did not produce normalized results: %s", exc)
 
         async with SessionLocal() as db:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
@@ -156,6 +163,7 @@ async def execute_assessment(assessment_id: str) -> None:
             assessment.progress = 100
             await db.commit()
     except Exception as exc:
+        logger.exception("Assessment %s failed", assessment_id)
         async with SessionLocal() as db:
             assessment = await db.scalar(select(Assessment).where(Assessment.id == assessment_id))
             if assessment is not None:

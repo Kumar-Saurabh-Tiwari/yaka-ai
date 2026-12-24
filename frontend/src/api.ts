@@ -61,6 +61,21 @@ export type Usage = {
   estimated_cost: number
 }
 
+export type Finding = {
+  id: string
+  assessment_id: string
+  title: string
+  description: string
+  severity: string
+  confidence: number
+  verification_status: string
+  evidence: string
+  file_path: string | null
+  line: number | null
+  cwe: string | null
+  owasp: string | null
+}
+
 export const api = {
   login: (email: string, password: string) =>
     request<{ access_token: string }>('/api/auth/login', {
@@ -119,4 +134,6 @@ export const api = {
       body: JSON.stringify({ provider_id: providerId }),
     }),
   usage: () => request<Usage[]>('/api/usage'),
+  findings: (assessmentId: string) =>
+    request<Finding[]>(`/api/assessments/${assessmentId}/findings`),
 }

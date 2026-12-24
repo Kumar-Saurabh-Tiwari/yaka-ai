@@ -16,7 +16,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { api } from './api'
-import type { Assessment, Project, Target, User } from './api'
+import type { Assessment, Finding, Project, Target, User } from './api'
 import './App.css'
 
 type AuthMode = 'login' | 'register'
@@ -34,6 +34,9 @@ function App() {
   const [projects, setProjects] = useState<Project[]>([])
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [assessments, setAssessments] = useState<Assessment[]>([])
+  const [selectedAssessment, setSelectedAssessment] = useState<Assessment | null>(null)
+  const [assessmentFindings, setAssessmentFindings] = useState<Finding[]>([])
+  const [findingsLoading, setFindingsLoading] = useState(false)
   const [targets, setTargets] = useState<Target[]>([])
   const [providers, setProviders] = useState<import('./api').Provider[]>([])
   const [providerName, setProviderName] = useState('Local Ollama')
@@ -57,9 +60,6 @@ function App() {
 
   function navigateTo(section: WorkspaceSection) {
     setActiveSection(section)
-    window.requestAnimationFrame(() => {
-      document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
   }
 
   useEffect(() => {
@@ -130,6 +130,19 @@ function App() {
       setProviderResult(`${String(result.status)} — ${String(result.model ?? '')}`)
     } catch (caught) {
       setProviderResult(caught instanceof Error ? caught.message : 'Provider test failed')
+    }
+  }
+
+  async function openAssessment(assessment: Assessment) {
+    setSelectedAssessment(assessment)
+    setFindingsLoading(true)
+    try {
+      setAssessmentFindings(await api.findings(assessment.id))
+    } catch (caught) {
+      setAssessmentFindings([])
+      setError(caught instanceof Error ? caught.message : 'Could not load findings')
+    } finally {
+      setFindingsLoading(false)
     }
   }
 
@@ -251,7 +264,7 @@ function App() {
         </div>
       </aside>
 
-      <main className="workspace">
+      <main className="workspace" data-active={activeSection}>
         <header className="topbar">
           <div><p className="eyebrow">SECURITY COMMAND CENTER</p><h1>{activeSection.charAt(0).toUpperCase() + activeSection.slice(1)}</h1></div>
           <div className="top-actions"><button className="icon-button" aria-label="Notifications"><Bell size={19} /></button><button className="profile-button"><CircleUserRound size={20} />{user?.email}</button></div>
@@ -311,19 +324,83 @@ function App() {
           </div>
         </section>
 
-        <section className="panel recent" id="targets">
+        <section className="panel recent" id="assessments-history">
           <div className="panel-heading"><div><p className="eyebrow">ACTIVITY</p><h3>Recent assessments</h3></div></div>
           {assessments.length === 0 ? (
             <div className="inline-empty">No assessments yet. Your new assessments will appear here.</div>
           ) : assessments.map((assessment) => (
-            <div className="assessment-row" key={assessment.id}>
+            <button className="assessment-row assessment-row-button" type="button" key={assessment.id} onClick={() => openAssessment(assessment)}>
               <span className="assessment-icon"><Activity size={18} /></span>
               <div><strong>{assessment.mode} assessment</strong><small>{assessment.status}</small></div>
               <div className="progress"><i style={{ width: `${assessment.progress}%` }} /></div>
               <span>{assessment.progress}%</span>
+            </button>
+          ))}
+        </section>
+
+        {selectedAssessment && (
+          <section className="panel assessment-detail">
+            <div className="panel-heading">
+              <div><p className="eyebrow">ASSESSMENT DETAIL</p><h3>{selectedAssessment.mode} assessment</h3></div>
+              <button className="text-button" type="button" onClick={() => setSelectedAssessment(null)}>Close</button>
+            </div>
+            <div className="detail-summary">
+              <div><small>Status</small><strong>{selectedAssessment.status}</strong></div>
+              <div><small>Progress</small><strong>{selectedAssessment.progress}%</strong></div>
+              <div><small>Findings</small><strong>{assessmentFindings.length}</strong></div>
+              <div><small>Assessment ID</small><strong className="detail-id">{selectedAssessment.id}</strong></div>
+            </div>
+            <div className="detail-actions">
+              <a href={`/api/reports/${selectedAssessment.id}/json`} target="_blank" rel="noreferrer">JSON report</a>
+              <a href={`/api/reports/${selectedAssessment.id}/markdown`} target="_blank" rel="noreferrer">Markdown</a>
+              <a href={`/api/reports/${selectedAssessment.id}/sarif`} target="_blank" rel="noreferrer">SARIF</a>
+              <a href={`/api/reports/${selectedAssessment.id}/html`} target="_blank" rel="noreferrer">HTML</a>
+              <a href={`/api/reports/${selectedAssessment.id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
+            </div>
+            {findingsLoading ? (
+              <div className="inline-empty">Loading findings...</div>
+            ) : assessmentFindings.length === 0 ? (
+              <div className="inline-empty">
+                No persisted findings. This means the scanners returned no normalized findings or the assessment did not complete with persisted observations.
+              </div>
+            ) : (
+              <div className="findings-list">
+                {assessmentFindings.map((finding) => (
+                  <article className="finding-card" key={finding.id}>
+                    <div className="finding-heading">
+                      <strong>{finding.title}</strong>
+                      <span className={`severity ${finding.severity.toLowerCase()}`}>{finding.severity}</span>
+                    </div>
+                    <p>{finding.description}</p>
+                    <dl>
+                      <div><dt>Confidence</dt><dd>{Math.round(finding.confidence * 100)}%</dd></div>
+                      <div><dt>Verification</dt><dd>{finding.verification_status}</dd></div>
+                      <div><dt>File / line</dt><dd>{finding.file_path || 'N/A'}{finding.line ? `:${finding.line}` : ''}</dd></div>
+                      <div><dt>CWE</dt><dd>{finding.cwe || 'N/A'}</dd></div>
+                      <div><dt>OWASP</dt><dd>{finding.owasp || 'N/A'}</dd></div>
+                    </dl>
+                    <details><summary>Evidence</summary><pre>{finding.evidence}</pre></details>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="panel recent" id="targets">
+          <div className="panel-heading">
+            <div><p className="eyebrow">AUTHORIZED SCOPE</p><h3>Targets</h3></div>
+            <button className="text-button" type="button" onClick={() => setShowTarget(true)}>Register target <Plus size={16} /></button>
+          </div>
+          {targets.length === 0 ? (
+            <div className="inline-empty">No targets registered for this workspace.</div>
+          ) : targets.map((target) => (
+            <div className="assessment-row" key={target.id}>
+              <span className="assessment-icon"><TargetIcon size={18} /></span>
+              <div><strong>{target.kind}</strong><small>{target.locator}</small></div>
+              <span>{target.authorization_confirmed ? 'Authorized' : 'Not authorized'}</span>
             </div>
           ))}
-          {targets.length > 0 && <div className="target-note"><TargetIcon size={16} />Latest target: {targets[0].locator}</div>}
         </section>
 
         <section className="panel recent" id="providers">
