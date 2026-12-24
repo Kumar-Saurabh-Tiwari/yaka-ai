@@ -35,9 +35,9 @@ async def remediate_finding(
 ) -> dict:
     finding = await owned_finding(db, finding_id, user)
     prompt = (
-        "Act as a security remediation assistant. Review the finding and propose a safe fix. "
-        "Do not claim the vulnerability is confirmed beyond the supplied evidence. "
-        "Return concise sections labeled ROOT_CAUSE, ORIGINAL_CODE, SUGGESTED_CODE, RATIONALE. "
+        "Security remediation assistant. Give a concise safe fix. Do not claim confirmation beyond evidence. "
+        "Return only labeled sections ROOT_CAUSE, ORIGINAL_CODE, SUGGESTED_CODE, RATIONALE. "
+        "Keep the response under 700 words. "
         f"\nTitle: {finding.title}\nDescription: {finding.description}\nEvidence: {finding.evidence}"
     )
     try:

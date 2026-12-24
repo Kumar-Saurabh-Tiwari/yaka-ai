@@ -12,8 +12,8 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 30
     cors_origins: str = "http://localhost:5173"
     ollama_url: str = "http://localhost:11434"
-    ollama_default_model: str = "qwen3.5:4b"
-    ollama_timeout_seconds: int = 300
+    ollama_default_model: str = "gemma4:e2b"
+    ollama_timeout_seconds: int = 180
 
     @property
     def cors_origin_list(self) -> list[str]:

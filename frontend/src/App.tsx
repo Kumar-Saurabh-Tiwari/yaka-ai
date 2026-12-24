@@ -94,17 +94,27 @@ function App() {
       return
     }
     let active = true
-    let intervalId: number | undefined
-    const refresh = () => {
-      api.assessments(selectedProject.id).then((items) => {
-        if (active) setAssessments(items)
-      }).catch(() => {})
+    let timeoutId: number | undefined
+    const refresh = async () => {
+      try {
+        const items = await api.assessments(selectedProject.id)
+        if (!active) return
+        setAssessments(items)
+        const hasActiveAssessment = items.some((assessment) =>
+          ['queued', 'running'].includes(assessment.status.toLowerCase()),
+        )
+        if (hasActiveAssessment) {
+          timeoutId = window.setTimeout(refresh, 3000)
+        }
+      } catch {
+        // A transient polling failure should not create a tight request loop.
+        if (active) timeoutId = window.setTimeout(refresh, 5000)
+      }
     }
     refresh()
-    intervalId = window.setInterval(refresh, 3000)
     return () => {
       active = false
-      if (intervalId !== undefined) window.clearInterval(intervalId)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
   }, [selectedProject])
 

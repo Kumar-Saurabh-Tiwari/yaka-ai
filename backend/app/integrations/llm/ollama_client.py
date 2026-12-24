@@ -56,7 +56,18 @@ async def generate_ollama(prompt: str, base_url: str | None = None, model: str |
     async with httpx.AsyncClient(timeout=timeout) as client:
         response = await client.post(
             f"{url}/api/generate",
-            json={"model": selected_model, "prompt": prompt, "stream": False},
+            json={
+                "model": selected_model,
+                "prompt": prompt,
+                "stream": False,
+                "think": False,
+                "options": {
+                    "temperature": 0.2,
+                    "top_p": 0.9,
+                    "num_predict": 700,
+                    "num_ctx": 4096,
+                },
+            },
         )
         response.raise_for_status()
         body = response.json()
